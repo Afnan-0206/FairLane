@@ -4,6 +4,21 @@ FairLane evaluates and implements token-aware scheduling and admission control p
 
 ---
 
+## Start here
+
+**FairLane is a Go-based discrete-event simulator and experiment suite**, not a hosted LLM server or a GPU inference benchmark. It models concurrent requests from several tenants so developers can compare scheduling policies, token allocation, latency and resource starvation under controlled conditions.
+
+Requirements: a Go toolchain compatible with [go.mod](go.mod). Python is needed for the included plotting scripts.
+
+```bash
+go test ./policy ./sim
+make exp-noisy-neighbor
+make exp-heterogeneous
+make diagnose
+```
+
+Read the [experiment configurations](experiments/) and [simulator implementation](sim/) to understand workload generation and metrics. [Scheduling policies](policy/) are separate from simulator logic; [limitations](LIMITATIONS.md) and [design decisions](DESIGN_DECISIONS.md) describe methodological constraints. For interpretation, distinguish measured outputs **from this simulator** from production serving performance. Do not change preregistration or established result tables without a separately documented rerun.
+
 ## Benchmark Results (Measured Data Only)
 
 All experiments run across $N = 30$ independent random seeds with 95% non-parametric bootstrap confidence intervals.
