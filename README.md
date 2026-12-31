@@ -4,20 +4,53 @@ FairLane evaluates and implements token-aware scheduling and admission control p
 
 ---
 
-## Start here
+## What problem does FairLane solve?
 
-**FairLane is a Go-based discrete-event simulator and experiment suite**, not a hosted LLM server or a GPU inference benchmark. It models concurrent requests from several tenants so developers can compare scheduling policies, token allocation, latency and resource starvation under controlled conditions.
+A small chat request and a large retrieval-augmented generation (RAG) request do not consume equal inference resources. If a server schedules only by arrival order or number of requests, a busy tenant can dominate the queue and harm another tenant's responsiveness. FairLane compares scheduling policies under the same reproducible workload, making the tradeoffs between fairness, latency and goodput visible.
 
-Requirements: a Go toolchain compatible with [go.mod](go.mod). Python is needed for the included plotting scripts.
+**What it is:** a Go-based discrete-event simulator and experimental research suite. It models a token-based inference server with continuous batching, queues, configurable KV capacity and different traffic profiles. It is **not** an LLM server, production gateway, live telemetry collector, or calibrated GPU benchmark.
+
+## Start here — interactive workbench
+
+Requirements: [Go](https://go.dev/dl/) compatible with [go.mod](go.mod) (Go 1.27.0). The workbench uses only the Go standard library and a browser; no Python, Node, API credentials, model downloads or external services.
 
 ```bash
-go test ./policy ./sim
+git clone https://github.com/Afnan-0206/FairLane.git
+cd FairLane
+go test ./...
+go run ./cmd/workbench
+```
+
+Open **http://127.0.0.1:8080**. To choose a different port: `go run ./cmd/workbench -port 8081`. The listener is loopback-only; stop it with Ctrl+C.
+
+1. Choose a preset: **Noisy neighbor**, **Balanced peers** or **Mixed request sizes**. Adjust tenant A/B request counts, prompt/output lengths and arrival intervals.
+2. Set seed, arrival pattern, KV capacity, max batch size and admission behavior. **Break** stops batch formation behind a non-fitting selected head; **skip** tries other eligible tenants.
+3. Select **Run comparison**. The real Go simulator generates an identical seeded trace for each independent policy: FIFO, round-robin on pick, round-robin on dispatch and VTC.
+4. Inspect the p95 TTFT chart and per-policy tenant table: completed requests, latency, raw/weighted tokens and weighted share, goodput, sliding Jain and max-min ratio. Download the actual run as JSON, change one option and rerun.
+
+For example, start with Noisy neighbor and compare the same seed with break then skip admission. Read Tenant A's TTFT p95 alongside Tenant B's latency and overall goodput. Do not interpret a single result as the universally best policy.
+
+**Edge cases and scope:** the browser and server validate integer bounds (1–100 requests per tenant, prompt 1–4096, decode 1–256, interval 1–1000 ms; KV 256–16,384, max batch 1–32; seed 0–1,000,000). Each tenant's prompt plus decode must fit the configured KV capacity. Unsupported/malformed JSON, oversized bodies and concurrent comparisons are rejected; unavailable metrics are shown as “—”, not zero. Non-finite max-min ratios are explicitly marked unbounded. The app does not persist configuration or send external requests.
+
+### How to read the workbench result
+
+- **TTFT:** simulated milliseconds from arrival to first generated token. Mean and p95 use completed requests.
+- **Goodput:** completed tokens / simulated virtual seconds, not actual GPU throughput.
+- **Sliding Jain and max-min:** the simulator's multi-tenant 1,000-token window estimates, with whole-trace fallback when no eligible window exists. Jain near 1 and max-min near 1 indicate more even allocation for that metric, not universal latency fairness.
+- **Weighted share:** completed prompt tokens plus twice completed output tokens (VTC default weights). Since this finite trace drains, final served totals follow the offered workload; they are **not steady-state token fairness**. This is one seed, not a 30-seed replication or confidence interval. KV allocation/continuous batching are simulation abstractions; see [limitations](LIMITATIONS.md).
+
+## Reproduce the published experiments
+
+The workbench is a quick explorable experiment, separate from the original 30-seed studies below. To reproduce the studies, use the original configurations, commands and analytical caveats. Python is needed only for the supplied plotting scripts.
+
+```bash
+go test ./...
 make exp-noisy-neighbor
 make exp-heterogeneous
 make diagnose
 ```
 
-Read the [experiment configurations](experiments/) and [simulator implementation](sim/) to understand workload generation and metrics. [Scheduling policies](policy/) are separate from simulator logic; [limitations](LIMITATIONS.md) and [design decisions](DESIGN_DECISIONS.md) describe methodological constraints. For interpretation, distinguish measured outputs **from this simulator** from production serving performance. Do not change preregistration or established result tables without a separately documented rerun.
+On Windows use the direct Go commands (for example `go run ./cmd/exp_noisy_neighbor`) or the existing `make.bat` where configured. Read the [experiment configurations](experiments/), [simulator](sim/), [policies](policy/), [limitations](LIMITATIONS.md) and [design decisions](DESIGN_DECISIONS.md). The published study tables, methods and preregistration disclosures below remain unchanged.
 
 ## Benchmark Results (Measured Data Only)
 
