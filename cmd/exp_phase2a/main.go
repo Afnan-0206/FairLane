@@ -1,9 +1,11 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"math"
 	"math/rand"
+	"os"
 	"sort"
 
 	"fairlane/policy"
@@ -100,6 +102,13 @@ func recordCheck(name string, passed bool, observed, threshold string) {
 }
 
 func main() {
+	strict := flag.Bool("strict", false, "exit nonzero if any acceptance criterion fails")
+	reportPath := flag.String("report", "", "write acceptance JSON to a new file (never overwrite)")
+	flag.Parse()
+	if flag.NArg() != 0 {
+		flag.Usage()
+		os.Exit(2)
+	}
 	fmt.Println("==================================================================================================")
 	fmt.Println("             FAIRLANE PHASE 2a-FIX3 BENCHMARK MATRIX (FINAL RIGOROUS RERUN)                       ")
 	fmt.Println("==================================================================================================")
@@ -129,10 +138,17 @@ func main() {
 
 	// Step 6: Automated Programmatic Pass/Fail Validation
 	runAutomatedValidation()
-
-	fmt.Println("\n==================================================================================================")
-	fmt.Println("                      PHASE 2a-FIX3 EVALUATION COMPLETED SUCCESSFULLY                             ")
-	fmt.Println("==================================================================================================")
+	report := newAcceptanceReport(criteriaResults, getSeeds(), sourceRevision())
+	if *reportPath != "" {
+		if err := writeAcceptanceReport(*reportPath, report); err != nil {
+			fmt.Fprintf(os.Stderr, "Could not write acceptance report: %v\n", err)
+			os.Exit(2)
+		}
+	}
+	fmt.Printf("\nPHASE 2a-FIX3 EXECUTION COMPLETED; ACCEPTANCE STATUS: %s\n", report.Status)
+	if code := acceptanceExitCode(report, *strict); code != 0 {
+		os.Exit(code)
+	}
 }
 
 // -----------------------------------------------------------------------------
@@ -875,10 +891,10 @@ func runAutomatedValidation() {
 	fmt.Printf("%-70s | %-8s | %-22s | %-16s\n", "Validation Criterion", "Status", "Observed", "Threshold")
 	fmt.Println("--------------------------------------------------------------------------------------------------")
 
-	allPassed := true
+	allPassed := len(criteriaResults) > 0
 	for _, c := range criteriaResults {
 		statusStr := "[PASS]"
-		if !c.Passed {
+		if !criterionPassed(c) {
 			statusStr = "[FAIL]"
 			allPassed = false
 		}
