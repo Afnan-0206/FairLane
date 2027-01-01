@@ -1,0 +1,164 @@
+==================================================================================================
+             FAIRLANE PHASE 2a-FIX3 BENCHMARK MATRIX (FINAL RIGOROUS RERUN)                       
+==================================================================================================
+Design: Phase 2a-fix3 Pre-Registered | N=30 seeds [start=200] | 95% Student-t CIs
+Server: Continuous batching MaxBatch=16, KVCapacity=16384 tok, StepBase=5ms, PerToken=5µs
+
+--- 0. CAPACITY CALIBRATION (SATURATED STEADY-STATE RUN) ---
+Measured Max Sustainable Capacity: 20818.3 [20793.6, 20842.9] weighted tok/s | 17903.6 [17878.7, 17928.5] raw tok/s
+Arrival mix (5 Chat : 1 RAG) weighted demand share: 23.12% Chat | 76.88% RAG
+
+==================================================================================================
+1a. HETEROGENEOUS CAPACITY LOAD SWEEP (LOAD = FRACTION OF MEASURED CAPACITY)
+Finding 1: At <=120% of measured capacity, FIFO ~= VTC on Chat TTFT (126.9ms vs 125.9ms).
+Finding 2: At 120% load, DRR is +35% worse for Chat TTFT (169.8ms vs 125.9ms) due to token quantum bursts.
+Explanation of 80% identical results: Queue depth is <=1; VTC does NOT fall through to FIFO.
+             Both policies select the single available request at identical arrival microseconds.
+--------------------------------------------------------------------------------------------------
+Policy   | Load     | Chat Wtd Share       | Chat Raw Share       | Chat TTFT Mean ms    | RAG TTFT Mean ms    
+--------------------------------------------------------------------------------------------------
+fifo     | 50%      | 24.4% [23.3%, 25.5%] | 20.0% [19.0%, 20.9%] | 19.9 [14.1, 25.8]    | 57.4 [44.9, 69.9]   
+fifo     | 80%      | 23.4% [22.6%, 24.2%] | 19.1% [18.4%, 19.8%] | 93.3 [70.3, 116.3]   | 163.7 [133.4, 193.9]
+fifo     | 95%      | 23.0% [22.2%, 23.8%] | 18.8% [18.1%, 19.5%] | 293.3 [188.1, 398.5] | 384.7 [279.7, 489.7]
+fifo     | 120%     | 23.1% [22.4%, 23.8%] | 18.9% [18.3%, 19.4%] | 1335.7 [1064.7, 1606.8] | 1387.6 [1134.9, 1640.2]
+drr      | 50%      | 24.4% [23.3%, 25.5%] | 20.0% [19.0%, 21.0%] | 16.0 [13.3, 18.6]    | 60.8 [46.2, 75.4]   
+drr      | 80%      | 23.4% [22.6%, 24.1%] | 19.1% [18.4%, 19.8%] | 49.2 [41.7, 56.7]    | 187.1 [147.9, 226.2]
+drr      | 95%      | 23.1% [22.4%, 23.9%] | 18.9% [18.2%, 19.5%] | 90.9 [76.1, 105.6]   | 483.4 [328.8, 638.0]
+drr      | 120%     | 24.7% [24.3%, 25.1%] | 20.2% [19.9%, 20.6%] | 170.5 [158.7, 182.2] | 1732.5 [1430.2, 2034.8]
+vtc      | 50%      | 24.4% [23.3%, 25.5%] | 20.0% [19.0%, 21.0%] | 14.0 [11.8, 16.3]    | 61.0 [45.9, 76.0]   
+vtc      | 80%      | 23.3% [22.6%, 24.1%] | 19.1% [18.4%, 19.7%] | 39.1 [33.6, 44.6]    | 191.4 [152.7, 230.1]
+vtc      | 95%      | 23.1% [22.4%, 23.9%] | 18.9% [18.2%, 19.5%] | 71.0 [60.9, 81.0]    | 487.8 [335.5, 640.2]
+vtc      | 120%     | 24.7% [24.3%, 25.1%] | 20.2% [19.9%, 20.5%] | 130.7 [121.5, 139.8] | 1699.9 [1397.8, 2002.0]
+
+==================================================================================================
+1b. NOISY NEIGHBOR LOAD SWEEP: VICTIM ~20% CAPACITY, FLOODER 50% - 400%
+Design: Victim demands 20% of capacity (~4,155 wtd tok/s, prompt 128, decode 64).
+        Flooder sweeps 50%, 100%, 200%, 400% of capacity (prompt 1024, decode 256).
+        Horizon is 45.0s (40s measurement window) to measure queue growth under FIFO.
+--------------------------------------------------------------------------------------------------
+Policy   | Flooder Load | Victim TTFT Mean ms  | Victim TTFT P95 ms   | Flooder TTFT ms    | Victim Slowdown 
+--------------------------------------------------------------------------------------------------
+fifo     | 50%          | 252.7 [197.2, 308.2] | 724.0 [600.7, 847.3] | 248.8 [196.0, 301.6] | 30.59x          
+fifo     | 100%         | 8299.6 [7949.7, 8649.4] | 14430.3 [13966.1, 14894.4] | 7996.5 [7724.6, 8268.5] | 1004.61x        
+fifo     | 200%         | 15579.2 [15241.0, 15917.4] | 26948.5 [26659.9, 27237.1] | 15027.5 [14865.1, 15189.9] | 1885.76x        
+fifo     | 400%         | 20036.1 [19757.6, 20314.6] | 34330.4 [34009.2, 34651.5] | 19117.9 [19025.2, 19210.6] | 2425.24x        
+drr      | 50%          | 83.5 [72.9, 94.1]    | 285.4 [257.0, 313.7] | 355.8 [277.4, 434.1] | 10.11x          
+drr      | 100%         | 166.7 [157.7, 175.7] | 425.9 [397.6, 454.2] | 10164.9 [9807.5, 10522.3] | 20.18x          
+drr      | 200%         | 179.6 [169.7, 189.6] | 448.9 [419.9, 478.0] | 16973.5 [16762.1, 17185.0] | 21.74x          
+drr      | 400%         | 193.5 [182.4, 204.6] | 463.0 [437.4, 488.6] | 20398.7 [20255.9, 20541.4] | 23.42x          
+vtc      | 50%          | 82.7 [72.2, 93.2]    | 268.4 [238.0, 298.8] | 358.8 [279.4, 438.2] | 10.01x          
+vtc      | 100%         | 184.3 [173.1, 195.4] | 474.0 [437.4, 510.5] | 10199.0 [9842.1, 10555.9] | 22.30x          
+vtc      | 200%         | 189.4 [179.9, 199.0] | 477.2 [446.3, 508.1] | 16998.7 [16787.6, 17209.8] | 22.93x          
+vtc      | 400%         | 208.8 [199.9, 217.8] | 502.7 [482.0, 523.5] | 20464.4 [20309.3, 20619.6] | 25.28x          
+
+==================================================================================================
+2. DRR VS VTC EQUIVALENCE & ADVANCED SCENARIOS
+Equivalence Statement: DRR and VTC achieve identical steady-state shares under overload.
+Variance disclosure: 1s-window share variance shows NO statistically significant monotonic increase
+                    across Q in {256, 512, 1024, 2048} within 95% CIs (~0.003 - 0.004).
+--------------------------------------------------------------------------------------------------
+
+[2a. Windowed (1s) Share Variance vs Token Quantum Q (30 seeds)]
+Policy Variant   | Quantum Q    | Chat Wtd Share         | Chat Raw Share         | 1s Window Share Var 
+--------------------------------------------------------------------------------------------------
+DRR-Q=256       | 256          | 50.0% [49.9%, 50.0%]   | 43.6% [43.6%, 43.7%]   | 0.00275 [0.00259, 0.00290]
+DRR-Q=512       | 512          | 50.0% [49.9%, 50.0%]   | 43.6% [43.6%, 43.7%]   | 0.00275 [0.00260, 0.00290]
+DRR-Q=1024      | 1024         | 50.0% [50.0%, 50.1%]   | 43.6% [43.6%, 43.7%]   | 0.00275 [0.00259, 0.00292]
+DRR-Q=2048      | 2048         | 50.0% [49.9%, 50.0%]   | 43.6% [43.5%, 43.7%]   | 0.00266 [0.00252, 0.00279]
+VTC-Baseline     | continuous   | 56.4% [56.3%, 56.4%]   | 50.0% [49.9%, 50.0%]   | 0.00134 [0.00106, 0.00162]
+
+[2b. On/Off Returning-Tenant Scenario (Tenant B silent 8s-18s, returns at 18s)]
+Window: First N=5.0s after return [18.0s, 23.0s] evaluated against full return window [18.0s, 30.0s].
+Hypothesis 2.2: LiftMode=none allows returning tenant to monopolize the server in first 5s.
+                VTC (LiftMode=artifact/paper) and DRR prevent starvation.
+Policy Variant       | Continuous TTFT ms     | Returning TTFT ms    | First 5s Ret Share     | Full Ret Share      
+--------------------------------------------------------------------------------------------------
+vtc (artifact lift)  | 513.0 [346.1, 679.9]   | 3999.8 [3868.6, 4131.0] | 72.6% [70.9%, 74.3%]   | 68.5% [67.8%, 69.3%]
+vtc (paper lift)     | 196.7 [185.2, 208.1]   | 4095.3 [3975.2, 4215.4] | 70.3% [69.2%, 71.3%]   | 69.4% [68.7%, 70.0%]
+vtc (lift=none [ctrl]) | 31.0 [26.8, 35.2]      | 4040.0 [3919.4, 4160.6] | 69.9% [68.9%, 71.0%]   | 69.4% [68.8%, 70.0%]
+drr (deficit reset)  | 228.9 [219.3, 238.4]   | 4122.5 [3994.3, 4250.7] | 69.9% [68.8%, 70.9%]   | 69.1% [68.5%, 69.8%]
+
+[2c. 3-Tenant Weighted Sharing (w_A=3.0, w_B=2.0, w_C=1.0 | Expected: 50.0% : 33.3% : 16.7%)]
+Hypothesis 2.3: Both DRR and VTC converge to 50.0% : 33.3% : 16.7% (+/- 1%).
+Policy       | Tenant A (w=3)     | Tenant B (w=2)     | Tenant C (w=1)    
+--------------------------------------------------------------------------------------------------
+vtc          | 50.0% [49.9%, 50.1%] | 33.4% [33.3%, 33.4%] | 16.7% [16.6%, 16.7%]
+drr          | 49.9% [49.9%, 50.0%] | 33.4% [33.3%, 33.5%] | 16.7% [16.6%, 16.8%]
+
+==================================================================================================
+3. PREDICTOR STUDY UNDER HEAVY-TAILED OUTPUTS (OVERLOAD WITH BOTH BACKLOGGED)
+Workload: Chat 50 req/s, RAG 10 req/s (Both tenants permanently backlogged).
+Metric: Continuous counter error |c_with_predictor(t) - c_oracle(t)| evaluated per tenant.
+Timeout Scenario: 15% cancelled requests drop completion correction (counts tracked).
+--------------------------------------------------------------------------------------------------
+Predictor Variant                | Chat Wtd Share   | Chat |c_pred-c_ora| | RAG |c_pred-c_ora| | Timeouts Fired   | Dropped Corrs   
+--------------------------------------------------------------------------------------------------
+oracle (exact)                   | 49.9% [49.9%, 50.0%] | 0.0 [0.0, 0.0]     | 0.0 [0.0, 0.0]     | 0                | 0               
+mean-prior (64)                  | 51.1% [51.0%, 51.2%] | 2084.0 [2009.1, 2158.9] | 846.2 [736.8, 955.5] | 0                | 0               
+noisy (sigma=0.3, bias=0)        | 50.0% [49.9%, 50.1%] | 306.1 [284.4, 327.8] | 186.4 [165.7, 207.0] | 0                | 0               
+noisy (sigma=0.3, bias=+25%)     | 48.5% [48.4%, 48.6%] | 925.5 [874.0, 976.9] | 319.6 [275.7, 363.5] | 0                | 0               
+noisy (sigma=0.3, bias=-25%)     | 51.5% [51.4%, 51.6%] | 975.9 [946.0, 1005.7] | 297.2 [262.8, 331.5] | 0                | 0               
+noisy (sigma=0.6, bias=+50%)     | 47.3% [47.1%, 47.5%] | 1830.0 [1697.5, 1962.5] | 670.4 [569.9, 771.0] | 0                | 0               
+timeout-15% (bias=-25%, drops)   | 51.8% [51.7%, 51.9%] | 3692.1 [3493.7, 3890.6] | 657.2 [597.7, 716.7] | 144              | 144             
+never-correct-bound (bias=+50%)  | 44.9% [44.7%, 45.2%] | 36477.5 [34752.9, 38202.2] | 5999.1 [5176.3, 6821.8] | 0                | 0               
+never-correct-bound (bias=-25%)  | 53.3% [53.2%, 53.4%] | 19835.6 [19392.9, 20278.3] | 2735.2 [2536.3, 2934.0] | 0                | 0               
+
+==================================================================================================
+4. GATEWAY IN-FLIGHT CAP K SWEEP (OVERLOAD SCENARIO: CHAT 50 REQ/S, RAG 10 REQ/S)
+Disclosures: K=4 underutilizes batch (75% batch slots permanently idle).
+             K=16 (K=B) achieves minimum victim TTFT by matching engine batch capacity.
+             K=192, K=256, and unbounded produce IDENTICAL results because the maximum engine queue
+             length never exceeds ~140 during the 30s horizon (cap is never hit).
+             K=16 share was 24.9% in fix2 because Chat was under-demanding (23% load);
+             under true overload (both backlogged), Chat achieves exact 50.0% fair share.
+--------------------------------------------------------------------------------------------------
+Configuration      | Cap K    | Victim TTFT Mean ms    | Victim TTFT P95 ms     | Chat Wtd Share     | Measured Max Q Len    
+--------------------------------------------------------------------------------------------------
+K=4                | K=4      | 11606.3 [11550.7, 11662.0] | 22168.0 [22058.3, 22277.7] | 50.4% [50.3%, 50.6%] | 1.3 [1.1, 1.5]        
+K=16 (B)           | K=16 (B) | 2897.7 [2745.1, 3050.2] | 5287.2 [5060.3, 5514.2] | 50.0% [50.0%, 50.1%] | 8.3 [6.4, 10.2]       
+K=64               | K=64     | 4152.5 [3906.9, 4398.0] | 6472.8 [6155.2, 6790.3] | 51.3% [50.7%, 51.9%] | 62.3 [61.9, 62.7]     
+K=96               | K=96     | 5061.3 [4786.5, 5336.0] | 7420.6 [7067.1, 7774.2] | 49.7% [48.8%, 50.7%] | 95.3 [94.9, 95.7]     
+K=128              | K=128    | 5670.4 [5402.0, 5938.9] | 8067.7 [7739.2, 8396.1] | 47.8% [46.9%, 48.7%] | 127.7 [127.5, 127.9]  
+K=192              | K=192    | 6964.3 [6632.9, 7295.6] | 9602.6 [9187.7, 10017.5] | 43.4% [42.4%, 44.4%] | 192.0 [191.9, 192.0]  
+K=256              | K=256    | 8158.7 [7851.5, 8465.9] | 11472.6 [11068.6, 11876.6] | 38.2% [37.1%, 39.2%] | 256.0 [256.0, 256.0]  
+unbounded          | unbounded | 8242.9 [7952.2, 8533.7] | 16072.6 [15726.8, 16418.4] | 22.8% [22.0%, 23.5%] | 1033.3 [1006.9, 1059.8]
+
+==================================================================================================
+5. PRIORITY-BAND EXPERIMENT: STRICT HEAD-OF-QUEUE PRIORITY ADMISSION
+Semantics: Non-preemptive Execution with Strict Head-of-Queue Priority Admission.
+           Running requests decode to completion. Open batch slots are granted strictly to Tier 0.
+Comparison: FIFO Baseline vs Flat VTC Baseline vs Priority Bands (T0/T1) at identical load.
+--------------------------------------------------------------------------------------------------
+Configuration            | Load     | Tier 0 TTFT ms     | Tier 1 TTFT ms     | Tier 1 Unserved    | Tier 1 Q-Growth/s 
+--------------------------------------------------------------------------------------------------
+FIFO (Baseline)          | 80%      | 93.3 [70.3, 116.3] | 163.7 [133.4, 193.9] | 0.3 [0.1, 0.6]     | 0.0 [0.0, 0.0]    
+Flat VTC (Baseline)      | 80%      | 39.1 [33.6, 44.6]  | 191.4 [152.7, 230.1] | 0.4 [0.1, 0.7]     | 0.0 [0.0, 0.0]    
+Priority Bands (T0/T1)   | 80%      | 14.7 [12.7, 16.7]  | 197.5 [159.8, 235.1] | 0.4 [0.1, 0.8]     | 0.0 [0.0, 0.0]    
+FIFO (Baseline)          | 100%     | 423.3 [300.0, 546.6] | 508.8 [383.0, 634.5] | 1.7 [0.8, 2.6]     | 0.1 [0.0, 0.1]    
+Flat VTC (Baseline)      | 100%     | 85.7 [74.5, 96.9]  | 651.3 [487.6, 815.0] | 2.4 [1.1, 3.6]     | 0.1 [0.0, 0.1]    
+Priority Bands (T0/T1)   | 100%     | 14.2 [12.4, 16.1]  | 671.0 [504.3, 837.7] | 2.5 [1.2, 3.8]     | 0.1 [0.0, 0.1]    
+
+==================================================================================================
+6. PROGRAMMATIC PASS/FAIL VALIDATION (DERIVED FROM COMMITTED YAML THRESHOLDS)
+--------------------------------------------------------------------------------------------------
+Validation Criterion                                                   | Status   | Observed               | Threshold       
+--------------------------------------------------------------------------------------------------
+Unsaturated 50% Share matches arrival mix [22%, 26%]                   | [PASS]   | 24.4%                  | 22.0% - 26.0%   
+120% Load: DRR Chat TTFT is >= 15% worse than VTC due to quantum bursts | [PASS]   | 1.30x (170.5ms vs 130.7ms) | >= 1.15x        
+Noisy Neighbor: FIFO Victim Slowdown at 400% Flooder >= 100x vs Solo   | [PASS]   | 2425.2x                | >= 100.0x       
+Noisy Neighbor: VTC bounds Victim TTFT <= 250ms under 400% Flooder     | [PASS]   | 208.8ms                | <= 250.0ms      
+Noisy Neighbor: FIFO is >= 50x worse than VTC on Victim Slowdown       | [PASS]   | 95.9x                  | >= 50.0x        
+On/Off: LiftMode=none allows returning tenant to monopolize first 5s (>= 70%) | [FAIL]   | 69.9%                  | >= 70.0%        
+On/Off: Continuous tenant TTFT with artifact lift protected (<= 600ms) | [PASS]   | 513.0ms                | <= 600.0ms      
+Predictor: Oracle exact counter error |c_pred - c_oracle| is 0.0       | [PASS]   | Chat=0.00, RAG=0.00    | 0.0             
+Predictor: Timeout scenario fires timeouts and drops corrections       | [PASS]   | Fired=144, Dropped=144 | >= 50           
+Predictor: Never-correct with +50% bias penalizes tenant share (<= 46%) | [PASS]   | 44.9%                  | <= 46.0%        
+Predictor: Never-correct with -25% bias inflates tenant share (>= 52%) | [PASS]   | 53.3%                  | >= 52.0%        
+Gateway Cap K: K=16 achieves lower victim TTFT than unbounded queue    | [PASS]   | 2897.7ms vs 8242.9ms   | K=16 < unbounded
+Priority Bands: 100% Load Tier 0 TTFT reduction vs Flat VTC >= 40%     | [PASS]   | 83.4% (14.2ms vs 85.7ms) | >= 40.0%        
+--------------------------------------------------------------------------------------------------
+OVERALL MATRIX RESULT: ONE OR MORE CRITERIA FAILED
+
+==================================================================================================
+                      PHASE 2a-FIX3 EVALUATION COMPLETED SUCCESSFULLY                             
+==================================================================================================

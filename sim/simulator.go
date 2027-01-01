@@ -2,6 +2,7 @@ package sim
 
 import (
 	"fmt"
+	"sort"
 
 	"fairlane/policy"
 )
@@ -47,8 +48,9 @@ type Simulator struct {
 	gatewayCfg      GatewayConfig
 	engineFCFSQueue []*Request // Downstream engine FCFS queue (Gateway mode)
 
-	slidingWindowTokens int
-	windowAllocations   []map[string]float64 // historical token allocations per token window
+	slidingWindowTokens       int
+	windowAllocations         []map[string]float64 // raw service per token window
+	weightedWindowAllocations []map[string]float64 // weighted service per same boundaries
 
 	timeWindowUs      int64
 	timeWindowAllocs  []map[string]float64 // historical token allocations per time window
@@ -157,9 +159,11 @@ func (s *Simulator) Run(trace []*Request) SimulationMetrics {
 	// Sliding window tracking
 	currentWindowTokens := 0
 	currentWindowAlloc := make(map[string]float64)
+	currentWeightedAlloc := make(map[string]float64)
 
 	var lastTimeWindowUs int64 = 0
 	currentTimeWindowAlloc := make(map[string]float64)
+	currentTimeWindowDemand := make(map[string]float64)
 
 	for traceIdx < totalRequests || s.queueManager.TotalQueuedRequests() > 0 || len(s.engineFCFSQueue) > 0 || s.server.RunningCount() > 0 {
 		// 1. Enqueue all requests that have arrived up to nowUs
@@ -255,60 +259,48 @@ func (s *Simulator) Run(trace []*Request) SimulationMetrics {
 
 		// 3. Execution step or idle advance
 		if s.server.RunningCount() > 0 {
-			// Continuous batching step
+			// Capture demand before Step mutates/completes the running set.
+			active := s.activeDemand()
 			res := s.server.Step(s.policy, nowUs)
 			nowUs += res.StepDurationUs
+			s.completedRequests = append(s.completedRequests, res.Completed...)
 
-			// Track window token allocations for Jain's fairness index
-			for _, req := range res.Completed {
-				s.completedRequests = append(s.completedRequests, req)
-			}
-
-			tokensThisStep := res.TokensInStep
-			currentWindowTokens += tokensThisStep
-
-			// Distribute step tokens to active running tenants for window accounting
-			for _, r := range s.server.running {
-				cost := 1.0
-				if r.isPrefill {
-					cost = float64(r.req.inputTokens)
+			// A batch is simultaneous; split boundary-crossing step service
+			// proportionally (not by map iteration order), carrying all overshoot.
+			remaining := res.TokensInStep
+			for remaining > 0 {
+				chunk := min(remaining, s.slidingWindowTokens-currentWindowTokens)
+				fraction := float64(chunk) / float64(res.TokensInStep)
+				for tid := range active {
+					currentWindowAlloc[tid] += float64(res.TokensPerTenant[tid]) * fraction
+					currentWeightedAlloc[tid] += res.WeightedTokensPerTenant[tid] * fraction
 				}
-				currentWindowAlloc[r.req.tenantID] += cost
-				currentTimeWindowAlloc[r.req.tenantID] += cost
-			}
-
-			if currentWindowTokens >= s.slidingWindowTokens {
-				// Snapshot token window
-				snap := make(map[string]float64, len(currentWindowAlloc))
-				for k, v := range currentWindowAlloc {
-					snap[k] = v
+				remaining -= chunk
+				currentWindowTokens += chunk
+				if currentWindowTokens == s.slidingWindowTokens {
+					s.windowAllocations = append(s.windowAllocations, currentWindowAlloc)
+					s.weightedWindowAllocations = append(s.weightedWindowAllocations, currentWeightedAlloc)
+					currentWindowAlloc = make(map[string]float64)
+					currentWeightedAlloc = make(map[string]float64)
+					currentWindowTokens = 0
 				}
-				s.windowAllocations = append(s.windowAllocations, snap)
-				currentWindowAlloc = make(map[string]float64)
-				currentWindowTokens = 0
 			}
 
+			// Wall-clock windows assign atomic batches at completion. Peak
+			// remaining demand before each step includes waiting and running
+			// tenants, plus the raw service delivered earlier in the window.
+			for tid, demand := range active {
+				currentTimeWindowDemand[tid] = max(currentTimeWindowDemand[tid], currentTimeWindowAlloc[tid]+demand)
+				currentTimeWindowAlloc[tid] += float64(res.TokensPerTenant[tid])
+			}
 			if nowUs-lastTimeWindowUs >= s.timeWindowUs {
-				// Snapshot time window
-				snapTime := make(map[string]float64, len(currentTimeWindowAlloc))
-				for k, v := range currentTimeWindowAlloc {
-					snapTime[k] = v
-				}
-
-				snapDemand := make(map[string]float64)
-				for _, tid := range s.queueManager.BackloggedTenants() {
-					snapDemand[tid] = float64(s.queueManager.QueueDepth(tid) * 100)
-				}
-				for _, r := range s.server.running {
-					snapDemand[r.req.tenantID] += float64(r.req.inputTokens + r.req.actualOut)
-				}
-
-				s.timeWindowAllocs = append(s.timeWindowAllocs, snapTime)
-				s.timeWindowDemands = append(s.timeWindowDemands, snapDemand)
-
+				s.timeWindowAllocs = append(s.timeWindowAllocs, currentTimeWindowAlloc)
+				s.timeWindowDemands = append(s.timeWindowDemands, currentTimeWindowDemand)
 				currentTimeWindowAlloc = make(map[string]float64)
+				currentTimeWindowDemand = make(map[string]float64)
 				lastTimeWindowUs = nowUs
 			}
+
 		} else {
 			// Server is idle (running == 0)
 			queuedCount := s.queueManager.TotalQueuedRequests() + len(s.engineFCFSQueue)
@@ -326,7 +318,47 @@ func (s *Simulator) Run(trace []*Request) SimulationMetrics {
 		}
 	}
 
+	// Retain the final partial windows instead of dropping delivered tokens.
+	if currentWindowTokens > 0 {
+		s.windowAllocations = append(s.windowAllocations, currentWindowAlloc)
+		s.weightedWindowAllocations = append(s.weightedWindowAllocations, currentWeightedAlloc)
+	}
+	if len(currentTimeWindowAlloc) > 0 {
+		s.timeWindowAllocs = append(s.timeWindowAllocs, currentTimeWindowAlloc)
+		s.timeWindowDemands = append(s.timeWindowDemands, currentTimeWindowDemand)
+	}
 	return s.calculateMetrics(nowUs)
+}
+
+// activeDemand counts simulator-known remaining raw service for queued,
+// engine-queued and running requests. The scheduler never receives actualOut.
+func (s *Simulator) activeDemand() map[string]float64 {
+	active := make(map[string]float64)
+	for tid, queue := range s.queueManager.queues {
+		for _, req := range queue {
+			active[tid] += float64(req.inputTokens + req.actualOut)
+		}
+	}
+	for _, req := range s.engineFCFSQueue {
+		active[req.tenantID] += float64(req.inputTokens + req.actualOut)
+	}
+	for _, r := range s.server.running {
+		remaining := r.req.actualOut - r.req.generatedCount
+		if r.isPrefill {
+			remaining += r.req.inputTokens
+		}
+		active[r.req.tenantID] += float64(remaining)
+	}
+	return active
+}
+
+func windowTenants(win map[string]float64) []string {
+	tids := make([]string, 0, len(win))
+	for tid := range win {
+		tids = append(tids, tid)
+	}
+	sort.Strings(tids)
+	return tids
 }
 
 func (s *Simulator) calculateMetrics(totalTimeUs int64) SimulationMetrics {
@@ -384,8 +416,8 @@ func (s *Simulator) calculateMetrics(totalTimeUs int64) SimulationMetrics {
 	for _, win := range s.windowAllocations {
 		if len(win) > 1 {
 			var allocs []float64
-			for _, v := range win {
-				allocs = append(allocs, v)
+			for _, tid := range windowTenants(win) {
+				allocs = append(allocs, win[tid])
 			}
 			jainSum += JainsIndex(allocs)
 			maxMinSum += MaxMinRatio(allocs)
@@ -400,8 +432,8 @@ func (s *Simulator) calculateMetrics(totalTimeUs int64) SimulationMetrics {
 		meanMaxMin = maxMinSum / float64(validWindows)
 	} else if len(tenantTokens) > 1 {
 		var allocs []float64
-		for _, v := range tenantTokens {
-			allocs = append(allocs, v)
+		for _, tid := range windowTenants(tenantTokens) {
+			allocs = append(allocs, tenantTokens[tid])
 		}
 		meanJain = JainsIndex(allocs)
 		meanMaxMin = MaxMinRatio(allocs)
@@ -414,8 +446,8 @@ func (s *Simulator) calculateMetrics(totalTimeUs int64) SimulationMetrics {
 		if len(win) > 1 {
 			demands := s.timeWindowDemands[i]
 			var servedList, demandList []float64
-			for tid, served := range win {
-				servedList = append(servedList, served)
+			for _, tid := range windowTenants(win) {
+				servedList = append(servedList, win[tid])
 				demandList = append(demandList, demands[tid])
 			}
 			jainDemandCappedSum += JainsDemandCapped(servedList, demandList)

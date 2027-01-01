@@ -24,9 +24,9 @@ func DefaultServerConfig() ServerConfig {
 
 // RunningRequest tracks a request actively executing on the server.
 type RunningRequest struct {
-	req         *Request
-	isPrefill   bool // true if currently performing initial prompt prefill
-	tokensInKV  int  // inputTokens + generatedCount
+	req        *Request
+	isPrefill  bool // true if currently performing initial prompt prefill
+	tokensInKV int  // inputTokens + generatedCount
 }
 
 func (r *RunningRequest) Request() *Request {
@@ -35,9 +35,9 @@ func (r *RunningRequest) Request() *Request {
 
 // Server simulates an LLM inference engine with continuous batching.
 type Server struct {
-	cfg        ServerConfig
-	running    []*RunningRequest
-	usedKV     int
+	cfg         ServerConfig
+	running     []*RunningRequest
+	usedKV      int
 	currentTime int64
 }
 
@@ -108,6 +108,7 @@ func (s *Server) Step(pol policy.Policy, nowUs int64) StepResult {
 	}
 
 	tokensInStep := 0
+	timingTokens := 0
 	tokensPerTenant := make(map[string]int)
 	weightedTokensPerTenant := make(map[string]float64)
 	var completed []*Request
@@ -116,17 +117,21 @@ func (s *Server) Step(pol policy.Policy, nowUs int64) StepResult {
 	// First pass: calculate step workload and step duration
 	for _, r := range s.running {
 		if r.isPrefill {
-			tokensInStep += r.req.inputTokens
-			tokensPerTenant[r.req.tenantID] += r.req.inputTokens
-			weightedTokensPerTenant[r.req.tenantID] += float64(r.req.inputTokens) * 1.0
+			// Prefill also generates the first output token. Service includes it;
+			// the historical timing model charges it within the prefill step.
+			tokensInStep += r.req.inputTokens + 1
+			timingTokens += r.req.inputTokens
+			tokensPerTenant[r.req.tenantID] += r.req.inputTokens + 1
+			weightedTokensPerTenant[r.req.tenantID] += float64(r.req.inputTokens) + 2
 		} else {
 			tokensInStep += 1
+			timingTokens += 1
 			tokensPerTenant[r.req.tenantID] += 1
 			weightedTokensPerTenant[r.req.tenantID] += 2.0
 		}
 	}
 
-	stepDuration := s.cfg.BaseStepTimeUs + s.cfg.PerTokenCostUs*int64(tokensInStep)
+	stepDuration := s.cfg.BaseStepTimeUs + s.cfg.PerTokenCostUs*int64(timingTokens)
 	stepFinishUs := nowUs + stepDuration
 
 	// Second pass: advance requests and notify policy
