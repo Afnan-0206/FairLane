@@ -12,6 +12,19 @@ A small chat request and a large retrieval-augmented generation (RAG) request do
 
 **Measurement revision (accounting v2):** current workbench results use corrected per-step service and backlogged-tenant accounting. [Remeasurement and provenance](experiments/accounting-v2/README.md) reports new results separately; the historical tables below are not retroactively rewritten.
 
+## Browser-only workbench
+
+The hosted demo is compiled from the same Go simulator to WebAssembly and runs in a dedicated browser worker. The workload is calculated locally in the visitor's browser, not by a remote inference backend. No model, external API or server credentials are needed. This preserves the same input validation, simulator policies and methodology caveats as the native workbench.
+
+Build a static copy with Go 1.27 or later:
+
+```bash
+bash scripts/build_web.sh dist-web
+python -m http.server 8080 --directory dist-web
+```
+
+Open http://127.0.0.1:8080/ (rather than a file:// URL, because the worker and WASM need to load same-origin assets). A compatible browser with WebAssembly support is required. Slow devices may need smaller workloads; the worker is terminated on timeout. The public demo is a finite-trace research simulator and not GPU telemetry or a production serving gateway. The existing native Go workbench remains local-only.
+
 ## Start here — interactive workbench
 
 Requirements: [Go](https://go.dev/dl/) compatible with [go.mod](go.mod) (Go 1.27.0). The workbench uses only the Go standard library and a browser; no Python, Node, API credentials, model downloads or external services.
