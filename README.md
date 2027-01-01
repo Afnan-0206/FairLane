@@ -14,6 +14,8 @@ A small chat request and a large retrieval-augmented generation (RAG) request do
 
 ## Browser-only workbench
 
+**[Open the live simulator →](https://afnan-0206.github.io/FairLane/)**
+
 The hosted demo is compiled from the same Go simulator to WebAssembly and runs in a dedicated browser worker. The workload is calculated locally in the visitor's browser, not by a remote inference backend. No model, external API or server credentials are needed. This preserves the same input validation, simulator policies and methodology caveats as the native workbench.
 
 Build a static copy with Go 1.27 or later:
