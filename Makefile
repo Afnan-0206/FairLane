@@ -1,4 +1,4 @@
-.PHONY: all test exp-noisy-neighbor exp-heterogeneous diagnose clean
+.PHONY: all test exp-noisy-neighbor exp-heterogeneous diagnose clean workbench
 
 GO ?= go
 PYTHON ?= python
@@ -6,8 +6,10 @@ PYTHON ?= python
 all: test
 
 test:
-	$(GO) test -v ./policy
-	$(GO) test -v ./sim
+	$(GO) test -v ./...
+
+workbench:
+	$(GO) run ./cmd/workbench
 
 exp-noisy-neighbor:
 	$(GO) run ./cmd/exp_noisy_neighbor
