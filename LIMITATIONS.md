@@ -1,5 +1,9 @@
 # FairLane Limitations & Known Constraints
 
+## Service-accounting revision (v2)
+
+The previous general simulator attributed service from the *remaining* requests after each batch, losing final-step work and excluding zero-served queues. Current measurements come directly from the step record. Raw service includes the first decode token generated during prefill; weighted service charges 1 per input and 2 per output token. The historical simulated timing cost is unchanged (the first decode is included within modeled prefill duration). Token windows are non-overlapping fixed-size windows despite the legacy metric name: a simultaneous batch is proportionally split across boundaries, carrying the remainder, and the final partial window is retained. All active tenants before a step (waiting, dispatched or running) enter the denominator even if their service is zero. Time windows group atomic batches at completion (duration may overshoot the configured threshold), retaining per-tenant raw service and peak cumulative demand as seen before each step. This is a finite-workload service metric, not a wall-clock or GPU trace. See [the versioned rerun](experiments/accounting-v2/README.md) for results, including a missed acceptance criterion. Historical figures below refer to the original implementation.
+
 ## 1. Methodology Disclosures & Pre-Registration
 
 ### Pilot-Informed Steady-State & Commit History

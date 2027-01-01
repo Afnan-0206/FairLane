@@ -10,6 +10,8 @@ A small chat request and a large retrieval-augmented generation (RAG) request do
 
 **What it is:** a Go-based discrete-event simulator and experimental research suite. It models a token-based inference server with continuous batching, queues, configurable KV capacity and different traffic profiles. It is **not** an LLM server, production gateway, live telemetry collector, or calibrated GPU benchmark.
 
+**Measurement revision (accounting v2):** current workbench results use corrected per-step service and backlogged-tenant accounting. [Remeasurement and provenance](experiments/accounting-v2/README.md) reports new results separately; the historical tables below are not retroactively rewritten.
+
 ## Start here — interactive workbench
 
 Requirements: [Go](https://go.dev/dl/) compatible with [go.mod](go.mod) (Go 1.27.0). The workbench uses only the Go standard library and a browser; no Python, Node, API credentials, model downloads or external services.

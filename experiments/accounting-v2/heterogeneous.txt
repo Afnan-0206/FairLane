@@ -1,0 +1,35 @@
+
+=== EXPERIMENT 2: STEADY-STATE TOKEN SHARES (N=30 seeds, 95% CI) ===
+Window: [10.0s, 60.0s], conditioned on BOTH queues backlogged, sorted arrivals
+| Policy                   | Chat Wtd Share (w=1,2)   | Chat Raw Token Share     | Max-Min Ratio    |
+|--------------------------|--------------------------|--------------------------|------------------|
+| fifo                     |  23.2% [22.7%, 23.7%]    |  18.9% [18.5%, 19.3%]    |  3.33 [3.24,3.41] |
+| round-robin-upstream     |  33.9% [33.9%, 33.9%]    |  28.4% [28.4%, 28.4%]    |  1.95 [1.95,1.95] |
+| round-robin-idealized    |   5.7% [ 5.7%,  5.7%]    |   4.4% [ 4.4%,  4.5%]    | 16.61 [16.59,16.63] |
+| vtc                      |  50.0% [49.9%, 50.0%]    |  43.6% [43.5%, 43.6%]    |  1.00 [1.00,1.00] |
+
+Dispatches in Window vs Unserved Requests at Horizon (N=30 seeds, 95% CI):
+| Policy                   | Win Dispatches Chat | Win Dispatches RAG | Unserved Chat      | Unserved RAG       |
+|--------------------------|--------------------|--------------------|--------------------|--------------------|
+| fifo                     |   1064 [1043, 1087]  |    213 [ 211,  214]  |   1722 [1701, 1742]  |    346 [ 338,  354]  |
+| round-robin-upstream     |   1766 [1766, 1767]  |    207 [ 207,  207]  |    882 [ 866,  896]  |    353 [ 344,  362]  |
+| round-robin-idealized    |    247 [ 245,  249]  |    247 [ 245,  249]  |   2690 [2675, 2704]  |    304 [ 294,  314]  |
+| vtc                      |   2030 [2029, 2032]  |    122 [ 122,  122]  |    568 [ 553,  582]  |    453 [ 444,  462]  |
+
+Comparison with Hand-Calculated Predictions:
+| Policy                   | Hand-Calc Wtd    | Measured Wtd CI    | Hand-Calc Raw    | Measured Raw CI    |
+|--------------------------|------------------|--------------------|------------------|--------------------|
+| fifo                     | ~22.8% (arr mix) |  23.2% [22.7-23.7] | ~18.9% (arr mix) |  18.9% [18.5-19.3] |
+| round-robin-upstream     | ~30%-35% (bypass) |  33.9% [33.9-33.9] | ~25%-30% (bypass) |  28.4% [28.4-28.4] |
+| round-robin-idealized    | ~5.7% (1:1 req)  |   5.7% [ 5.7- 5.7] | ~4.4% (1:1 req)  |   4.4% [ 4.4- 4.5] |
+| vtc                      | ~50.0% (token-fair) |  50.0% [49.9-50.0] | ~43.6% (token-fair) |  43.6% [43.5-43.6] |
+
+TTFT Performance (Mean / P95):
+| Policy                   | Chat TTFT Mean ms (95% CI) | RAG TTFT Mean ms (95% CI)  |
+|--------------------------|----------------------------|----------------------------|
+| fifo                     | 17234.5 [16872.7, 17573.5] ms   | 17076.8 [16856.3, 17278.7] ms   |
+| round-robin-upstream     | 8805.5 [8660.8, 8951.2] ms   | 17385.8 [17074.9, 17672.0] ms   |
+| round-robin-idealized    | 25386.1 [24983.3, 25702.8] ms   | 14960.8 [14592.5, 15311.6] ms   |
+| vtc                      | 5788.8 [5648.8, 5929.6] ms   | 22103.7 [21883.5, 22317.1] ms   |
+
+Saved summary to: experiments/results/exp_heterogeneous_summary.json
