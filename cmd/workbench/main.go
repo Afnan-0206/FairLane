@@ -255,7 +255,7 @@ func handler() http.Handler {
 		mux.ServeHTTP(w, r)
 	})
 }
-func main() {
+func runLocal() {
 	port := flag.Int("port", 8080, "local HTTP port")
 	flag.Parse()
 	if !validRange(*port, 1024, 65535) {
