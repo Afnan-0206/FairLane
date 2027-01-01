@@ -86,6 +86,27 @@ function render(data){
   }
   content.hidden=false;
 }
+function browserRun(cfg,signal){
+  return new Promise((resolve,reject)=>{
+    let worker;
+    try { worker=new Worker(new URL("./worker.js",document.baseURI)); }
+    catch(err){reject(Error("WebAssembly worker unavailable: "+err.message));return;}
+    const cleanup=()=>{signal.removeEventListener("abort",abort);worker.terminate();};
+    const abort=()=>{cleanup();reject(new DOMException("Timed out","AbortError"));};
+    if(signal.aborted){abort();return;}
+    signal.addEventListener("abort",abort,{once:true});
+    worker.onmessage=event=>{cleanup();event.data?.error?reject(Error(event.data.error)):resolve(event.data);};
+    worker.onerror=()=>{cleanup();reject(Error("Unable to load the browser simulator. Refresh and retry."));};
+    worker.postMessage(cfg);
+  });
+}
+async function runExperiment(cfg,signal){
+  if(document.documentElement.dataset.runtime==="wasm")return browserRun(cfg,signal);
+  const response=await fetch("/api/compare",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(cfg),signal});
+  const data=await response.json();
+  if(!response.ok)throw Error(data.error||"Comparison failed.");
+  return data;
+}
 form.addEventListener("submit",async event=>{
   event.preventDefault();
   if(running||!form.reportValidity())return;
@@ -97,12 +118,10 @@ form.addEventListener("submit",async event=>{
   status.classList.remove("error");status.textContent="Running the same trace through four policies…";
   const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),60000);
   try {
-    const response=await fetch("/api/compare",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(cfg),signal:controller.signal});
-    const data=await response.json();
-    if(!response.ok)throw Error(data.error||"Comparison failed.");
+    const data=await runExperiment(cfg,controller.signal);
     render(data);latest=data;status.textContent="Comparison complete. These are single-seed simulator results, not GPU measurements.";
   } catch(err) {
-    status.classList.add("error");status.textContent=err.name==="AbortError"?"The local run timed out. Try a smaller workload.":("Unable to run comparison: "+err.message);
+    status.classList.add("error");status.textContent=err.name==="AbortError"?"The simulation timed out. Try a smaller workload.":("Unable to run comparison: "+err.message);
   } finally {clearTimeout(timeout);running=false;$("run").disabled=false;controls.forEach(c=>c.disabled=false);}
 });
 $("download").addEventListener("click",()=>{
